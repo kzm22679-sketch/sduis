@@ -1,0 +1,560 @@
+لقد قمت بتطوير التطبيق ليدعم إرسال واستقبال الصور، مقاطع الفيديو، والملفات مع تحسينات كبيرة في السرعة والسلاسة. يعتمد التطبيق الآن على **IndexedDB** لتخزين الملفات بشكل دائم وعرضها بكفاءة داخل المحادثات.
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BMW • Messenger</title>
+    <style>
+        :root {
+            --gold: #c9a84c;
+            --gold-light: #d4b86a;
+            --gold-dark: #a8862e;
+            --bg-deep: #06070e;
+            --bg-elevated: #0c0d1a;
+            --bg-card: #11121f;
+            --bg-surface: #161725;
+            --text-primary: #f0ede5;
+            --text-secondary: #a09b8f;
+            --text-muted: #6b6660;
+            --border-subtle: #1f2035;
+            --danger: #c0392b;
+            --radius-xl: 24px;
+            --radius-md: 14px;
+            --radius-sm: 10px;
+            --transition: 0.3s ease;
+            --glass-bg: rgba(17, 18, 31, 0.7);
+        }
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{
+            font-family:'Segoe UI','Cairo',sans-serif;
+            background:#030409;color:var(--text-primary);
+            height:100vh;display:flex;justify-content:center;align-items:center;
+            overflow:hidden;
+            background-image:radial-gradient(ellipse at 15% 25%, rgba(201,168,76,0.04) 0%, transparent 55%),
+            radial-gradient(ellipse at 85% 75%, rgba(28,105,212,0.05) 0%, transparent 55%),
+            radial-gradient(ellipse at 50% 50%, rgba(201,168,76,0.03) 0%, transparent 70%);
+        }
+        .particles-container{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0;}
+        .particle{position:absolute;background:var(--gold-light);border-radius:50%;animation:floatUp linear infinite;opacity:0;}
+        @keyframes floatUp{0%{transform:translateY(100vh) scale(0);opacity:0}10%{opacity:0.25}90%{opacity:0.1}100%{transform:translateY(-10vh) scale(1.5);opacity:0}}
+        .app-container{width:100vw;height:100vh;display:flex;flex-direction:column;background:transparent;position:relative;max-width:1500px;z-index:1;}
+        .screen{display:none;width:100%;height:100%;flex-direction:column;justify-content:center;align-items:center;background:transparent;}
+        .screen.active{display:flex;}
+        .btn{width:100%;padding:14px;border:none;border-radius:var(--radius-md);font-size:0.95rem;font-weight:600;cursor:pointer;transition:var(--transition);font-family:inherit;margin-top:8px;letter-spacing:0.5px;}
+        .btn-primary{background:linear-gradient(135deg,#8a6d2b,#c9a84c,#d4b86a);color:#0a0c14;font-weight:700;box-shadow:0 4px 25px rgba(201,168,76,0.3);}
+        .btn-primary:active{transform:scale(0.96);}
+        .btn-outline{background:transparent;border:1px solid rgba(201,168,76,0.4);color:var(--gold-light);}
+        .btn-outline:active{background:rgba(201,168,76,0.12);}
+        .input-group{margin-bottom:18px;text-align:right;}
+        .input-group label{display:block;font-size:0.72rem;font-weight:500;color:var(--text-secondary);margin-bottom:6px;letter-spacing:1px;text-transform:uppercase;}
+        .input-group input,.input-group select{width:100%;padding:14px 16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:var(--radius-md);color:var(--text-primary);font-size:0.95rem;font-family:inherit;}
+        .error-msg{color:#e74c3c;font-size:0.78rem;margin-top:6px;display:none;}
+
+        /* LOGIN */
+        .login-card{background:var(--glass-bg);backdrop-filter:blur(30px);border:1px solid rgba(255,255,255,0.06);border-radius:var(--radius-xl);padding:48px 36px;width:90%;max-width:440px;box-shadow:0 20px 60px rgba(0,0,0,0.6);text-align:center;animation:cardEntry 0.8s ease;}
+        @keyframes cardEntry{from{opacity:0;transform:translateY(60px) scale(0.93);}to{opacity:1;transform:translateY(0) scale(1);}}
+        .bmw-logo{margin-bottom:20px;animation:logoFloat 3.5s ease-in-out infinite;display:inline-block;}
+        .bmw-logo svg{width:85px;height:85px;filter:drop-shadow(0 0 25px rgba(201,168,76,0.5));}
+        @keyframes logoFloat{0%,100%{transform:translateY(0);}50%{transform:translateY(-5px);}}
+        .app-title{font-size:2.6rem;font-weight:300;letter-spacing:10px;color:var(--text-primary);margin-bottom:6px;}
+        .app-title .bmw-bold{font-weight:700;background:linear-gradient(135deg,#ffffff,#c9a84c,#f5e6c8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+
+        /* MODAL */
+        .modal-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(3,4,9,0.85);backdrop-filter:blur(8px);z-index:200;justify-content:center;align-items:center;}
+        .modal-overlay.active{display:flex;}
+        .modal{background:var(--bg-card);border-radius:var(--radius-xl);padding:28px;width:90%;max-width:420px;box-shadow:0 30px 70px rgba(0,0,0,0.7);border:1px solid rgba(255,255,255,0.08);animation:modalSlide 0.4s ease;max-height:85vh;overflow-y:auto;}
+        @keyframes modalSlide{from{opacity:0;transform:translateY(30px);}to{opacity:1;transform:translateY(0);}}
+        .modal h3{text-align:center;margin-bottom:20px;color:var(--text-primary);}
+
+        /* MAIN */
+        .main-layout{display:none;flex:1;height:100%;flex-direction:column;background:transparent;}
+        .main-layout.active{display:flex;}
+        .top-bar{background:rgba(17,18,31,0.85);backdrop-filter:blur(20px);padding:12px 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.04);}
+        .top-bar h1{font-size:1.2rem;font-weight:300;letter-spacing:4px;color:var(--text-primary);}
+        .top-bar h1 span{font-weight:700;color:var(--gold);}
+        .user-info{display:flex;align-items:center;gap:10px;}
+        .top-avatar{width:38px;height:38px;border-radius:50%;background:rgba(201,168,76,0.2);border:1.5px solid rgba(201,168,76,0.4);display:flex;align-items:center;justify-content:center;font-size:0.8rem;color:var(--gold-light);background-size:cover;background-position:center;flex-shrink:0;}
+        .btn-icon{background:transparent;border:1px solid rgba(255,255,255,0.08);color:var(--text-secondary);padding:6px 12px;border-radius:18px;cursor:pointer;font-size:0.75rem;transition:var(--transition);font-family:inherit;}
+        .btn-icon:active{background:rgba(201,168,76,0.1);}
+        .logout-btn{border-color:rgba(231,76,60,0.3);color:#d4776b;}
+        .content{display:flex;flex:1;overflow:hidden;}
+        .sidebar{width:320px;background:rgba(11,12,20,0.7);backdrop-filter:blur(20px);border-left:1px solid rgba(255,255,255,0.04);display:flex;flex-direction:column;}
+        .sidebar-header{padding:16px;border-bottom:1px solid rgba(255,255,255,0.04);}
+        .sidebar-header h3{font-size:1rem;margin-bottom:12px;color:var(--text-primary);}
+        .friends-list{flex:1;overflow-y:auto;padding:6px 0;}
+        .friend-item{display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer;transition:0.2s;border-bottom:1px solid rgba(255,255,255,0.02);margin:2px 6px;border-radius:var(--radius-sm);}
+        .friend-item:hover,.friend-item.active{background:rgba(255,255,255,0.04);}
+        .friend-avatar{width:42px;height:42px;border-radius:50%;background:rgba(201,168,76,0.15);border:1.5px solid rgba(201,168,76,0.25);display:flex;align-items:center;justify-content:center;font-weight:600;background-size:cover;background-position:center;color:var(--gold-light);flex-shrink:0;}
+
+        /* CHAT */
+        .chat-panel{flex:1;background:rgba(6,7,14,0.6);display:flex;flex-direction:column;}
+        .chat-header{padding:12px 20px;background:rgba(17,18,31,0.8);border-bottom:1px solid rgba(255,255,255,0.04);display:flex;align-items:center;gap:10px;}
+        .messages-area{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px;}
+        .message-bubble{max-width:80%;padding:10px 14px;border-radius:16px;word-break:break-word;animation:fadeMsg 0.3s ease;font-size:0.9rem;position:relative;}
+        .message-bubble.sent{align-self:flex-end;background:#1a2340;border:1px solid rgba(201,168,76,0.15);}
+        .message-bubble.received{align-self:flex-start;background:#181a2a;border:1px solid rgba(255,255,255,0.05);}
+        @keyframes fadeMsg{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+        .message-form{display:flex;gap:8px;padding:10px 14px;background:rgba(17,18,31,0.85);border-top:1px solid rgba(255,255,255,0.04);align-items:center;}
+        .message-form input{flex:1;padding:12px 16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:24px;color:var(--text-primary);font-size:0.9rem;font-family:inherit;}
+        .message-form button{width:40px;height:40px;background:linear-gradient(135deg,var(--gold-dark),var(--gold));border:none;border-radius:50%;color:#0a0c14;font-weight:700;cursor:pointer;font-size:1.1rem;display:flex;align-items:center;justify-content:center;}
+        .attach-btn{width:40px;height:40px;background:transparent;border:1px solid rgba(255,255,255,0.08);border-radius:50%;color:var(--text-secondary);font-size:1.2rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:0.2s;}
+        .attach-btn:active{background:rgba(201,168,76,0.15);}
+        #fileInput{display:none;}
+
+        /* ATTACHMENTS */
+        .msg-image{max-width:200px;max-height:200px;border-radius:12px;cursor:pointer;display:block;margin:4px 0;object-fit:cover;}
+        .msg-video{max-width:200px;max-height:200px;border-radius:12px;}
+        .msg-file{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,0.05);padding:8px 12px;border-radius:10px;margin:4px 0;font-size:0.8rem;color:var(--gold-light);}
+        .msg-file a{color:var(--gold-light);text-decoration:none;}
+
+        /* PROFILE */
+        .profile-screen{background:rgba(6,7,14,0.9);backdrop-filter:blur(20px);}
+        .profile-card{background:var(--glass-bg);backdrop-filter:blur(30px);border:1px solid rgba(255,255,255,0.06);border-radius:var(--radius-xl);padding:32px 24px;width:90%;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,0.6);text-align:center;}
+        .profile-avatar{width:100px;height:100px;border-radius:50%;background:rgba(201,168,76,0.2);border:2px solid rgba(201,168,76,0.5);margin:0 auto 16px;display:flex;align-items:center;justify-content:center;font-size:2.2rem;color:var(--gold-light);background-size:cover;position:relative;}
+        .profile-avatar-upload{position:absolute;bottom:0;right:0;background:var(--gold);width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;border:2px solid #0a0c14;color:#0a0c14;font-size:0.9rem;}
+        .profile-avatar-upload input{display:none;}
+        .profile-info-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.03);text-align:right;}
+        .profile-info-label{font-size:0.75rem;color:var(--text-secondary);}
+        .profile-info-value{font-size:0.9rem;color:var(--text-primary);}
+        .profile-edit-input{width:55%;padding:8px 10px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:var(--text-primary);font-family:inherit;font-size:0.9rem;text-align:right;display:none;}
+        .profile-actions{display:flex;gap:10px;margin-top:20px;}
+    </style>
+</head>
+<body>
+<div class="particles-container" id="particlesContainer"></div>
+<div class="app-container">
+    <!-- LOGIN -->
+    <div id="loginScreen" class="screen active">
+        <div class="login-card">
+            <div class="bmw-logo">
+                <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#0a0c14" stroke="#8a8a9a" stroke-width="3"/><text x="50" y="27" text-anchor="middle" font-size="15" font-weight="900" fill="#e8e8ec" letter-spacing="5">BMW</text><path d="M50 37A13 13 0 0 0 37 50L50 50Z" fill="#1c69d4"/><path d="M50 37A13 13 0 0 1 63 50L50 50Z" fill="#fff"/><path d="M37 50A13 13 0 0 0 50 63L50 50Z" fill="#fff"/><path d="M63 50A13 13 0 0 1 50 63L50 50Z" fill="#1c69d4"/></svg>
+            </div>
+            <div class="app-title"><span class="bmw-bold">BMW</span></div>
+            <form id="authForm">
+                <div class="input-group"><label>البريد أو الهاتف</label><input type="text" id="credential" placeholder="example@gmail.com" required></div>
+                <div class="input-group"><label>كلمة المرور</label><input type="password" id="password" required></div>
+                <div class="error-msg" id="authError"></div>
+                <button type="submit" class="btn btn-primary">تسجيل الدخول</button>
+                <button type="button" class="btn btn-outline" id="openSignupModalBtn">إنشاء حساب جديد</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- SIGNUP MODAL -->
+    <div class="modal-overlay" id="signupModal">
+        <div class="modal">
+            <button class="close-modal" id="closeSignupModal" style="position:absolute;top:10px;right:14px;background:none;border:none;color:var(--text-muted);font-size:1.5rem;cursor:pointer;">&times;</button>
+            <h3>إنشاء حساب جديد</h3>
+            <form id="signupForm">
+                <div class="input-group"><label>الاسم الأول</label><input type="text" id="firstName" required></div>
+                <div class="input-group"><label>الاسم الثاني</label><input type="text" id="lastName" required></div>
+                <div class="input-group"><label>البريد أو الهاتف</label><input type="text" id="signupCredential" required></div>
+                <div class="input-group"><label>كلمة المرور</label><input type="password" id="signupPassword" required></div>
+                <div class="input-group"><label>تاريخ الميلاد</label><input type="date" id="dob" required></div>
+                <div class="input-group"><label>البلد</label><select id="country" required><option value="SA">السعودية</option><option value="AE">الإمارات</option><option value="EG">مصر</option></select></div>
+                <div class="error-msg" id="signupError"></div>
+                <button type="submit" class="btn btn-primary">إنشاء الحساب</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MAIN -->
+    <div id="mainScreen" class="main-layout">
+        <div class="top-bar">
+            <h1><span>BMW</span> Messenger</h1>
+            <div class="user-info">
+                <div class="top-avatar" id="topAvatar"></div>
+                <span style="font-size:0.8rem;color:var(--text-secondary);" id="displayName"></span>
+                <button class="btn-icon" id="profileBtn">الملف الشخصي</button>
+                <button class="btn-icon logout-btn" id="logoutBtn">خروج</button>
+            </div>
+        </div>
+        <div class="content">
+            <div class="sidebar">
+                <div class="sidebar-header">
+                    <h3>المحادثات</h3>
+                    <input type="text" id="friendIdInput" placeholder="أدخل ID صديق" style="width:100%;padding:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:20px;color:var(--text-primary);margin-bottom:8px;">
+                    <button id="addFriendBtn" style="width:100%;background:linear-gradient(135deg,#a8862e,#c9a84c);color:#0a0c14;border:none;padding:10px;border-radius:20px;font-weight:700;cursor:pointer;">إضافة صديق</button>
+                </div>
+                <div class="friends-list" id="friendsList"></div>
+            </div>
+            <div class="chat-panel">
+                <div id="noChatPlaceholder" style="flex:1;display:flex;align-items:center;justify-content:center;color:var(--text-muted);">💬 اختر محادثة</div>
+                <div id="activeChatArea" style="display:none;flex-direction:column;height:100%;">
+                    <div class="chat-header"><span id="chatTitleSpan" style="font-weight:500;"></span></div>
+                    <div class="messages-area" id="messagesArea"></div>
+                    <form class="message-form" id="messageForm">
+                        <input type="text" id="messageInput" placeholder="اكتب رسالة..." autocomplete="off">
+                        <input type="file" id="fileInput" multiple accept="image/*,video/*,.pdf,.doc,.docx,.txt,.zip">
+                        <button type="button" class="attach-btn" id="attachBtn">📎</button>
+                        <button type="submit" id="sendBtn">➤</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PROFILE -->
+    <div id="profileScreen" class="screen profile-screen">
+        <div class="profile-card">
+            <div class="profile-avatar" id="profileAvatar"><span id="profileAvatarText"></span><label class="profile-avatar-upload">📷<input type="file" id="profilePicUpload" accept="image/*"></label></div>
+            <h3 style="color:var(--gold-light);margin-bottom:16px;">الملف الشخصي</h3>
+            <div class="profile-info-row"><span class="profile-info-label">الاسم الأول</span><span class="profile-info-value" id="dFName"></span><input class="profile-edit-input" id="eFName"></div>
+            <div class="profile-info-row"><span class="profile-info-label">الاسم الثاني</span><span class="profile-info-value" id="dLName"></span><input class="profile-edit-input" id="eLName"></div>
+            <div class="profile-info-row"><span class="profile-info-label">البريد/الهاتف</span><span class="profile-info-value" id="dCred"></span><input class="profile-edit-input" id="eCred"></div>
+            <div class="profile-info-row"><span class="profile-info-label">الميلاد</span><span class="profile-info-value" id="dDob"></span><input class="profile-edit-input" type="date" id="eDob"></div>
+            <div class="profile-info-row"><span class="profile-info-label">البلد</span><span class="profile-info-value" id="dCountry"></span><select class="profile-edit-input" id="eCountry"><option value="SA">السعودية</option></select></div>
+            <div class="error-msg" id="profileError"></div>
+            <div class="profile-actions"><button class="btn btn-outline" id="editProfileBtn">✏️ تعديل</button><button class="btn btn-primary" id="saveProfileBtn" style="display:none;">💾 حفظ</button></div>
+            <button class="btn btn-outline" id="backFromProfileBtn" style="margin-top:8px;">↩️ رجوع</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ============== DATABASE ==============
+    const STORAGE_KEYS = { USERS: 'bmw_u', CURRENT: 'bmw_c', MESSAGES: 'bmw_m', PICS: 'bmw_p', ARCHIVED: 'bmw_a' };
+    const DB_NAME = 'bmw_files_db';
+    const DB_STORE = 'attachments';
+    let db;
+
+    function openDB() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, 1);
+            request.onupgradeneeded = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains(DB_STORE)) {
+                    db.createObjectStore(DB_STORE, { keyPath: 'id' });
+                }
+            };
+            request.onsuccess = (e) => { db = e.target.result; resolve(db); };
+            request.onerror = (e) => reject(e.target.error);
+        });
+    }
+
+    function saveFile(id, file) {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+                const tx = db.transaction(DB_STORE, 'readwrite');
+                tx.objectStore(DB_STORE).put({ id, data: reader.result, name: file.name, type: file.type, size: file.size });
+                tx.oncomplete = () => resolve();
+            };
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
+    function getFile(id) {
+        return new Promise((resolve) => {
+            const tx = db.transaction(DB_STORE, 'readonly');
+            const req = tx.objectStore(DB_STORE).get(id);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+        });
+    }
+
+    // ============== HELPERS ==============
+    const g = (k, d = {}) => JSON.parse(localStorage.getItem(k) || JSON.stringify(d));
+    const s = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+    const genId = () => 'ID' + Math.random().toString(36).substring(2, 10).toUpperCase();
+
+    // ============== STATE ==============
+    let currentUser = g(STORAGE_KEYS.CURRENT, null);
+    let users = g(STORAGE_KEYS.USERS, {});
+    let activeChatId = null;
+    let messages = g(STORAGE_KEYS.MESSAGES, {});
+
+    // ============== DOM ==============
+    const loginScreen = document.getElementById('loginScreen');
+    const mainScreen = document.getElementById('mainScreen');
+    const profileScreen = document.getElementById('profileScreen');
+    const messagesArea = document.getElementById('messagesArea');
+    const messageInput = document.getElementById('messageInput');
+    const fileInput = document.getElementById('fileInput');
+    const attachBtn = document.getElementById('attachBtn');
+    const sendBtn = document.getElementById('sendBtn');
+    const chatTitleSpan = document.getElementById('chatTitleSpan');
+    const friendsList = document.getElementById('friendsList');
+    const noChatPlaceholder = document.getElementById('noChatPlaceholder');
+    const activeChatArea = document.getElementById('activeChatArea');
+
+    // ============== AUTH ==============
+    document.getElementById('authForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const cred = document.getElementById('credential').value.trim();
+        const pass = document.getElementById('password').value.trim();
+        const user = Object.values(users).find(u => u.credential === cred && u.password === pass);
+        if (user) { s(STORAGE_KEYS.CURRENT, user); switchToMain(user); }
+        else alert('بيانات خاطئة');
+    });
+
+    document.getElementById('openSignupModalBtn').addEventListener('click', () => document.getElementById('signupModal').classList.add('active'));
+    document.getElementById('closeSignupModal').addEventListener('click', () => document.getElementById('signupModal').classList.remove('active'));
+    document.getElementById('signupForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const fn = document.getElementById('firstName').value.trim();
+        const ln = document.getElementById('lastName').value.trim();
+        const cred = document.getElementById('signupCredential').value.trim();
+        const pass = document.getElementById('signupPassword').value.trim();
+        const dob = document.getElementById('dob').value;
+        const country = document.getElementById('country').value;
+        if (!fn || !ln || !cred || !pass || !dob || !country) return alert('املأ الحقول');
+        if (Object.values(users).some(u => u.credential === cred)) return alert('البريد/الهاتف مستخدم');
+        const id = genId();
+        const newUser = { id, name: `${fn} ${ln}`, firstName: fn, lastName: ln, credential: cred, password: pass, dob, country, friends: [], groupChats: [] };
+        users[id] = newUser; s(STORAGE_KEYS.USERS, users); s(STORAGE_KEYS.CURRENT, newUser);
+        document.getElementById('signupModal').classList.remove('active');
+        switchToMain(newUser);
+    });
+
+    // ============== MAIN SCREEN ==============
+    function switchToMain(user) {
+        currentUser = user;
+        loginScreen.classList.remove('active'); profileScreen.classList.remove('active');
+        mainScreen.classList.add('active');
+        updateTopBar();
+        renderFriendsList();
+        resetChat();
+    }
+
+    function updateTopBar() {
+        document.getElementById('displayName').textContent = currentUser.name;
+        const pic = g(STORAGE_KEYS.PICS, {})[currentUser.id];
+        const av = document.getElementById('topAvatar');
+        if (pic) { av.style.backgroundImage = `url(${pic})`; av.textContent = ''; }
+        else { av.style.backgroundImage = ''; av.textContent = currentUser.name.charAt(0); }
+    }
+
+    function resetChat() {
+        activeChatId = null;
+        activeChatArea.style.display = 'none';
+        noChatPlaceholder.style.display = 'flex';
+    }
+
+    function renderFriendsList() {
+        friendsList.innerHTML = '';
+        const friends = currentUser.friends || [];
+        const groups = currentUser.groupChats || [];
+        const items = [...groups.map(g => ({ ...g, isGroup: true })), ...friends.map(fid => users[fid]).filter(Boolean)];
+        const pics = g(STORAGE_KEYS.PICS, {});
+        items.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'friend-item' + (activeChatId === item.id ? ' active' : '');
+            const pic = pics[item.id];
+            div.innerHTML = `<div class="friend-avatar" style="${pic ? `background-image:url(${pic})` : ''}">${!pic ? (item.name || item.id).charAt(0) : ''}</div>
+            <div><div style="font-weight:500;">${item.name || item.id}</div><div style="font-size:0.7rem;color:var(--text-muted);">${item.isGroup ? item.members.length + ' أعضاء' : item.id}</div></div>`;
+            div.addEventListener('click', () => openChat(item.id));
+            friendsList.appendChild(div);
+        });
+    }
+
+    document.getElementById('addFriendBtn').addEventListener('click', () => {
+        const fid = document.getElementById('friendIdInput').value.trim();
+        if (!fid || fid === currentUser.id || !users[fid]) return alert('معرف غير صحيح');
+        if (!currentUser.friends.includes(fid)) {
+            currentUser.friends.push(fid);
+            users[currentUser.id] = currentUser;
+            s(STORAGE_KEYS.USERS, users); s(STORAGE_KEYS.CURRENT, currentUser);
+            renderFriendsList();
+        }
+    });
+
+    function openChat(id) {
+        activeChatId = id;
+        noChatPlaceholder.style.display = 'none';
+        activeChatArea.style.display = 'flex';
+        const friend = users[id];
+        chatTitleSpan.textContent = friend ? friend.name : (currentUser.groupChats?.find(g => g.id === id)?.name || 'محادثة');
+        renderMessages();
+        renderFriendsList();
+    }
+
+    // ============== MESSAGES & ATTACHMENTS ==============
+    async function renderMessages() {
+        if (!activeChatId) return;
+        const key = activeChatId.startsWith('GROUP_') ? activeChatId : [currentUser.id, activeChatId].sort().join('_');
+        const msgs = messages[key] || [];
+        messagesArea.innerHTML = '';
+        for (const msg of msgs) {
+            const div = document.createElement('div');
+            div.className = `message-bubble ${msg.senderId === currentUser.id ? 'sent' : 'received'}`;
+            if (msg.text) {
+                const textSpan = document.createElement('span');
+                textSpan.textContent = msg.text;
+                div.appendChild(textSpan);
+            }
+            if (msg.attachmentId) {
+                const fileData = await getFile(msg.attachmentId);
+                if (fileData) {
+                    const blob = new Blob([fileData.data], { type: fileData.type });
+                    const url = URL.createObjectURL(blob);
+                    if (fileData.type.startsWith('image/')) {
+                        const img = document.createElement('img');
+                        img.src = url;
+                        img.className = 'msg-image';
+                        img.onclick = () => window.open(url, '_blank');
+                        div.appendChild(img);
+                    } else if (fileData.type.startsWith('video/')) {
+                        const video = document.createElement('video');
+                        video.src = url;
+                        video.controls = true;
+                        video.className = 'msg-video';
+                        div.appendChild(video);
+                    } else {
+                        const fileDiv = document.createElement('div');
+                        fileDiv.className = 'msg-file';
+                        fileDiv.innerHTML = `📎 ${fileData.name} (${(fileData.size / 1024).toFixed(1)} KB) <a href="${url}" download="${fileData.name}">⬇️</a>`;
+                        div.appendChild(fileDiv);
+                    }
+                }
+            }
+            messagesArea.appendChild(div);
+        }
+        messagesArea.scrollTop = messagesArea.scrollHeight;
+    }
+
+    async function sendMessage(text, files) {
+        if (!activeChatId) return;
+        const key = activeChatId.startsWith('GROUP_') ? activeChatId : [currentUser.id, activeChatId].sort().join('_');
+        if (!messages[key]) messages[key] = [];
+        const messageObj = { senderId: currentUser.id, text: text || '', timestamp: Date.now() };
+
+        if (files && files.length > 0) {
+            for (const file of files) {
+                const attachmentId = genId() + '-' + file.name;
+                await saveFile(attachmentId, file);
+                messageObj.attachmentId = attachmentId;
+                // إذا كان هناك أكثر من ملف، ننشئ رسالة منفصلة لكل ملف
+                messages[key].push({ ...messageObj });
+            }
+            if (text && files.length > 0) {
+                // إذا كان هناك نص مع الملفات، نضيف رسالة نصية منفصلة بعد الملفات
+                messages[key].push({ senderId: currentUser.id, text, timestamp: Date.now() });
+            }
+        } else {
+            messages[key].push(messageObj);
+        }
+
+        s(STORAGE_KEYS.MESSAGES, messages);
+        renderMessages();
+    }
+
+    // إرسال نصي
+    document.getElementById('messageForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const text = messageInput.value.trim();
+        if (text || fileInput.files.length > 0) {
+            sendMessage(text, fileInput.files.length > 0 ? Array.from(fileInput.files) : null);
+            messageInput.value = '';
+            fileInput.value = '';
+        }
+    });
+
+    // زر الإرفاق
+    attachBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files.length > 0) {
+            sendMessage('', Array.from(fileInput.files));
+            fileInput.value = '';
+        }
+    });
+
+    // ============== PROFILE ==============
+    document.getElementById('profileBtn').addEventListener('click', () => {
+        if (!currentUser) return;
+        document.getElementById('dFName').textContent = currentUser.firstName || '';
+        document.getElementById('dLName').textContent = currentUser.lastName || '';
+        document.getElementById('dCred').textContent = currentUser.credential || '';
+        document.getElementById('dDob').textContent = currentUser.dob || '';
+        document.getElementById('dCountry').textContent = ({ SA: 'السعودية', AE: 'الإمارات', EG: 'مصر' })[currentUser.country] || currentUser.country || '';
+        document.getElementById('eFName').value = currentUser.firstName || '';
+        document.getElementById('eLName').value = currentUser.lastName || '';
+        document.getElementById('eCred').value = currentUser.credential || '';
+        document.getElementById('eDob').value = currentUser.dob || '';
+        document.getElementById('eCountry').value = currentUser.country || '';
+        const pic = g(STORAGE_KEYS.PICS, {})[currentUser.id];
+        const av = document.getElementById('profileAvatar');
+        if (pic) { av.style.backgroundImage = `url(${pic})`; document.getElementById('profileAvatarText').textContent = ''; }
+        else { av.style.backgroundImage = ''; document.getElementById('profileAvatarText').textContent = currentUser.name.charAt(0); }
+        mainScreen.classList.remove('active'); profileScreen.classList.add('active');
+    });
+
+    document.getElementById('editProfileBtn').addEventListener('click', () => {
+        document.querySelectorAll('.profile-info-value').forEach(el => el.style.display = 'none');
+        document.querySelectorAll('.profile-edit-input').forEach(el => el.style.display = '');
+        document.getElementById('editProfileBtn').style.display = 'none';
+        document.getElementById('saveProfileBtn').style.display = '';
+    });
+
+    document.getElementById('saveProfileBtn').addEventListener('click', () => {
+        const fn = document.getElementById('eFName').value.trim();
+        const ln = document.getElementById('eLName').value.trim();
+        const cred = document.getElementById('eCred').value.trim();
+        const dob = document.getElementById('eDob').value;
+        const country = document.getElementById('eCountry').value;
+        if (!fn || !ln || !cred || !dob || !country) return alert('املأ الحقول');
+        currentUser.firstName = fn; currentUser.lastName = ln; currentUser.name = `${fn} ${ln}`;
+        currentUser.credential = cred; currentUser.dob = dob; currentUser.country = country;
+        users[currentUser.id] = currentUser; s(STORAGE_KEYS.USERS, users); s(STORAGE_KEYS.CURRENT, currentUser);
+        updateTopBar();
+        document.getElementById('profileBtn').click();
+    });
+
+    document.getElementById('backFromProfileBtn').addEventListener('click', () => {
+        profileScreen.classList.remove('active'); mainScreen.classList.add('active');
+    });
+
+    document.getElementById('profilePicUpload').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+            const pics = g(STORAGE_KEYS.PICS, {}); pics[currentUser.id] = ev.target.result; s(STORAGE_KEYS.PICS, pics);
+            updateTopBar();
+            document.getElementById('profileBtn').click();
+        };
+        reader.readAsDataURL(file);
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+        if (confirm('تسجيل الخروج؟')) {
+            currentUser = null; s(STORAGE_KEYS.CURRENT, null);
+            mainScreen.classList.remove('active'); profileScreen.classList.remove('active');
+            loginScreen.classList.add('active'); resetChat();
+        }
+    });
+
+    // ============== PARTICLES ==============
+    (function() {
+        const container = document.getElementById('particlesContainer');
+        for (let i = 0; i < 30; i++) {
+            const p = document.createElement('div');
+            p.className = 'particle';
+            p.style.left = Math.random() * 100 + '%';
+            p.style.width = p.style.height = (Math.random() * 3 + 1) + 'px';
+            p.style.animationDuration = (Math.random() * 10 + 6) + 's';
+            p.style.animationDelay = Math.random() * 8 + 's';
+            container.appendChild(p);
+        }
+    })();
+
+    // ============== INIT ==============
+    (async function init() {
+        await openDB();
+        if (Object.keys(users).length === 0) {
+            users = {
+                'IDAB12CD': { id: 'IDAB12CD', name: 'أحمد محمد', firstName: 'أحمد', lastName: 'محمد', credential: 'ahmed@demo.com', password: '123456', dob: '1995-05-20', country: 'SA', friends: ['IDXY89KL'], groupChats: [] },
+                'IDXY89KL': { id: 'IDXY89KL', name: 'سارة علي', firstName: 'سارة', lastName: 'علي', credential: 'sara@demo.com', password: '123456', dob: '1998-11-15', country: 'AE', friends: ['IDAB12CD'], groupChats: [] }
+            };
+            s(STORAGE_KEYS.USERS, users);
+            s(STORAGE_KEYS.MESSAGES, {});
+        }
+        if (currentUser && users[currentUser.id]) switchToMain(users[currentUser.id]);
+        else loginScreen.classList.add('active');
+    })();
+</script>
+</body>
+</html>
+```
